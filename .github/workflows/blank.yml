@@ -1,0 +1,56 @@
+
+name: Build Plan X APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get project files
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract Plan X
+        run: |
+          mkdir -p extracted
+          unzip -q PlanX-Dual-AI-Offline-Project.zip -d extracted
+
+      - name: Build APK
+        run: |
+          PROJECT_DIR=$(dirname "$(find extracted -type f -name 'settings.gradle.kts' -o -name 'settings.gradle' | head -n 1)")
+          if [ "$PROJECT_DIR" = "." ] || [ ! -f "$PROJECT_DIR/build.gradle.kts" ] && [ ! -f "$PROJECT_DIR/build.gradle" ]; then
+            echo "Android Gradle project not found"
+            exit 1
+          fi
+          cd "$PROJECT_DIR"
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plan-X-APK
+          path: extracted/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
