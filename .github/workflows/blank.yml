@@ -1,4 +1,4 @@
-
+concurrency: 
 name: Build Plan X APK
 
 on:
@@ -11,36 +11,41 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get project files
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Install Android SDK
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Extract Plan X
+      - name: Extract project
         run: |
           mkdir -p extracted
           unzip -q PlanX-Dual-AI-Offline-Project.zip -d extracted
+          echo "Project extracted successfully"
 
-      - name: Fix Java and Kotlin targets
+      - name: Find project and fix Java target
         run: |
-          PROJECT_DIR=$(find extracted -type f \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) -print -quit | xargs dirname)
+          PROJECT_DIR=$(find "$GITHUB_WORKSPACE/extracted" -type f \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) -print -quit | xargs -r dirname)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Project not found"
+            echo "ERROR: Gradle project not found"
+            find extracted -maxdepth 4 -type f
             exit 1
           fi
+
+          echo "Project directory: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
           export PROJECT_DIR
 
@@ -49,15 +54,22 @@ jobs:
           from pathlib import Path
 
           app = Path(os.environ["PROJECT_DIR"]) / "app"
-          files = [app / "build.gradle.kts", app / "build.gradle"]
 
-          for file in files:
+          for name in ("build.gradle.kts", "build.gradle"):
+              file = app / name
               if file.exists():
                   s = file.read_text()
+                  s = s.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
                   s = s.replace("VERSION_1_8", "VERSION_17")
-                  s = s.replace("JvmTarget.JVM_1_8", "JvmTarget.JVM_17")
                   s = s.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
                   s = s.replace("jvmTarget = '1.8'", "jvmTarget = '17'")
+                  s += """
+
+          tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+              sourceCompatibility = "17"
+              targetCompatibility = "17"
+          }
+          """
                   file.write_text(s)
                   print("Updated:", file)
           PY
@@ -65,6 +77,7 @@ jobs:
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
+
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew assembleDebug
