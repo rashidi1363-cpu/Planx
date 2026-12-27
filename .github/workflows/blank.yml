@@ -33,13 +33,37 @@ jobs:
           mkdir -p extracted
           unzip -q PlanX-Dual-AI-Offline-Project.zip -d extracted
 
-      - name: Build APK
+      - name: Fix Java and Kotlin targets
         run: |
-          PROJECT_DIR=$(dirname "$(find extracted -type f -name 'settings.gradle.kts' -o -name 'settings.gradle' | head -n 1)")
-          if [ "$PROJECT_DIR" = "." ] || [ ! -f "$PROJECT_DIR/build.gradle.kts" ] && [ ! -f "$PROJECT_DIR/build.gradle" ]; then
-            echo "Android Gradle project not found"
+          PROJECT_DIR=$(find extracted -type f \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) -print -quit | xargs dirname)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Project not found"
             exit 1
           fi
+
+          export PROJECT_DIR
+
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          app = Path(os.environ["PROJECT_DIR"]) / "app"
+          files = [app / "build.gradle.kts", app / "build.gradle"]
+
+          for file in files:
+              if file.exists():
+                  s = file.read_text()
+                  s = s.replace("VERSION_1_8", "VERSION_17")
+                  s = s.replace("JvmTarget.JVM_1_8", "JvmTarget.JVM_17")
+                  s = s.replace('jvmTarget = "1.8"', 'jvmTarget = "17"')
+                  s = s.replace("jvmTarget = '1.8'", "jvmTarget = '17'")
+                  file.write_text(s)
+                  print("Updated:", file)
+          PY
+
+      - name: Build APK
+        run: |
           cd "$PROJECT_DIR"
           if [ -f gradlew ]; then
             chmod +x gradlew
