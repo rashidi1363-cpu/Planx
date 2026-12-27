@@ -1,4 +1,3 @@
-concurrency: 
 name: Build Plan X APK
 
 on:
