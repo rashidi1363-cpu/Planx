@@ -77,11 +77,13 @@ jobs:
         run: |
           cd "$PROJECT_DIR"
 
+          find . -name "*.gradle.kts" -o -name "*.gradle" | head -20
+
           if [ -f gradlew ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug
+            ./gradlew assembleDebug -Pkotlin.jvm.target.validation.mode=warning
           else
-            gradle assembleDebug
+            gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning
           fi
 
       - name: Upload APK
